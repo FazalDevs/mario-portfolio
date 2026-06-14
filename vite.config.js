@@ -1,0 +1,15 @@
+import { defineConfig } from "vite";
+
+// Static build, output to dist/ for Vercel.
+export default defineConfig({
+  base: "./",
+  build: {
+    target: "es2020",
+    outDir: "dist",
+    assetsInlineLimit: 0,
+  },
+  server: {
+    port: 5173,
+    open: true,
+  },
+});

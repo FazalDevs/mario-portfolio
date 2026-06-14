@@ -1,0 +1,554 @@
+/* ============================================================
+   RETRO PORTFOLIO — global shell, HUD, overlay, CRT effects
+   ============================================================ */
+
+:root {
+  --ink: #0b1021;
+  --paper: #fdf6e3;
+  --coin: #ffd23f;
+  --pipe: #2ecc71;
+  --brick: #d2691e;
+  --sky-top: #5c94fc;
+  --accent: #ff4757;
+  --pixel: "Press Start 2P", monospace;
+  --readable: "VT323", monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background: #000;
+  color: var(--paper);
+  font-family: var(--pixel);
+  overflow-x: hidden;
+  -webkit-font-smoothing: none;
+  image-rendering: pixelated;
+}
+
+/* The fixed CRT viewport holds the canvas; the page scrolls behind it */
+.crt {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none; /* let scroll through; children re-enable as needed */
+}
+
+#game-root {
+  position: absolute;
+  inset: 0;
+}
+#game-root canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  image-rendering: pixelated;
+  /* Let scroll / touch pass through to the page; clicks handled via DOM.
+     (kaplay binds its preventDefault wheel handler to the canvas only.) */
+  pointer-events: none !important;
+}
+
+/* Scanlines + vignette + subtle flicker */
+.crt::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.18) 3px,
+    rgba(0, 0, 0, 0.18) 4px
+  );
+  mix-blend-mode: multiply;
+}
+.crt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 51;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0) 55%,
+    rgba(0, 0, 0, 0.55) 100%
+  );
+  animation: flicker 6s infinite steps(60);
+}
+@keyframes flicker {
+  0%, 97%, 100% { opacity: 1; }
+  98% { opacity: 0.86; }
+  99% { opacity: 0.95; }
+}
+
+/* ----------------------------- HUD ----------------------------- */
+.hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  gap: clamp(8px, 4vw, 56px);
+  justify-content: center;
+  padding: 14px 16px;
+  font-size: clamp(8px, 1.4vw, 14px);
+  letter-spacing: 1px;
+  text-shadow: 2px 2px 0 #000;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
+  pointer-events: none;
+}
+.hud-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+.hud-label {
+  color: var(--coin);
+  font-size: 0.8em;
+}
+
+/* ------------------------- Progress rail ----------------------- */
+.progress {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(520px, 70vw);
+  height: 10px;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.5);
+  border: 2px solid #000;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--coin), var(--accent));
+  border-radius: 4px;
+  transition: width 0.12s linear;
+}
+.progress-flag {
+  position: absolute;
+  right: -6px;
+  top: -16px;
+  color: var(--paper);
+  font-size: 16px;
+}
+
+/* --------------------------- Controls -------------------------- */
+.controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 70;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+.ctl-btn {
+  font-family: var(--pixel);
+  font-size: 11px;
+  color: var(--ink);
+  background: var(--coin);
+  border: 3px solid #000;
+  box-shadow: 3px 3px 0 #000;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: transform 0.06s;
+}
+.ctl-btn:hover { transform: translate(-1px, -1px); }
+.ctl-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+.ctl-btn.resume { background: var(--accent); color: #fff; }
+
+/* --------------------------- Overlay --------------------------- */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  pointer-events: none;
+}
+.overlay > * { pointer-events: auto; }
+
+/* Dialog box (NPC speech) — compact bubble, lower-left, never covers center */
+.dialog {
+  position: absolute;
+  left: 24px;
+  bottom: 36px;
+  width: min(440px, 86vw);
+  background: rgba(253, 246, 227, 0.97);
+  color: var(--ink);
+  border: 4px solid #000;
+  border-radius: 10px;
+  box-shadow: 6px 6px 0 #000;
+  padding: 14px 16px;
+  font-family: var(--readable);
+  line-height: 1.25;
+  animation: pop 0.16s ease-out;
+}
+.dialog .dlg-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.dialog .portrait {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  background: var(--pipe);
+  border: 3px solid #000;
+  border-radius: 8px;
+}
+.dialog .dlg-body { flex: 1 1 auto; min-width: 0; }
+.dialog .dtext { font-size: clamp(16px, 2vw, 21px); }
+.dialog .speaker {
+  font-family: var(--pixel);
+  font-size: 11px;
+  color: var(--accent);
+  margin-bottom: 6px;
+  display: block;
+}
+.dialog .dlg-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.dialog .more {
+  font-family: var(--pixel);
+  font-size: 9px;
+  color: #999;
+}
+.dialog .dlg-skip {
+  font-family: var(--pixel);
+  font-size: 9px;
+  color: #fff;
+  background: var(--ink);
+  border: 2px solid #000;
+  box-shadow: 2px 2px 0 #000;
+  padding: 7px 9px;
+  cursor: pointer;
+}
+.dialog .dlg-skip:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 #000; }
+
+/* Checkpoint "stop & read" banner — compact, bottom-center, gates progress */
+.checkpoint {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  width: min(520px, 90vw);
+  text-align: center;
+  background: var(--ink);
+  color: #fff;
+  border: 4px solid var(--coin);
+  border-radius: 10px;
+  box-shadow: 6px 6px 0 #000;
+  padding: 16px 18px;
+  animation: popC 0.18s ease-out;
+}
+.checkpoint .cp-flag {
+  font-size: 22px;
+  color: var(--coin);
+  margin-bottom: 4px;
+}
+.checkpoint .cp-title {
+  font-family: var(--pixel);
+  font-size: clamp(11px, 2vw, 15px);
+  color: var(--coin);
+  margin-bottom: 8px;
+}
+.checkpoint .cp-sub {
+  font-family: var(--readable);
+  font-size: clamp(16px, 2.2vw, 21px);
+  line-height: 1.3;
+  margin-bottom: 14px;
+}
+.checkpoint .cp-btn {
+  font-family: var(--pixel);
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--coin);
+  border: 3px solid #000;
+  box-shadow: 3px 3px 0 #000;
+  padding: 12px 18px;
+  cursor: pointer;
+  animation: cpPulse 1.4s ease-in-out infinite;
+}
+@keyframes cpPulse {
+  0%, 100% { box-shadow: 3px 3px 0 #000; }
+  50% { box-shadow: 3px 6px 0 #000; transform: translateY(-2px); }
+}
+.checkpoint .cp-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+
+/* Info card variant — richer body, links, stats */
+.checkpoint.infocard {
+  width: min(580px, 93vw);
+  max-height: 74vh;
+  overflow: auto;
+  text-align: left;
+}
+.checkpoint.infocard .cp-title { text-align: center; }
+.checkpoint .cp-body {
+  font-family: var(--readable);
+  font-size: clamp(15px, 2vw, 19px);
+  line-height: 1.34;
+}
+.checkpoint .cp-body p { margin-bottom: 8px; }
+.checkpoint .cp-body ul { padding-left: 1.1em; margin: 6px 0; }
+.checkpoint .cp-body li { margin-bottom: 6px; }
+.checkpoint .cp-period {
+  font-family: var(--pixel);
+  font-size: 9px;
+  color: var(--coin);
+  margin-bottom: 10px;
+}
+.checkpoint .cp-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin: 14px 0 4px;
+}
+.checkpoint .cp-link {
+  font-family: var(--pixel);
+  font-size: 9px;
+  text-decoration: none;
+  color: #fff;
+  background: var(--pipe);
+  border: 3px solid #000;
+  box-shadow: 3px 3px 0 #000;
+  padding: 9px 10px;
+  cursor: pointer;
+}
+.checkpoint .cp-link:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+.checkpoint .cp-stats { width: 100%; border-collapse: collapse; }
+.checkpoint .cp-stats td {
+  padding: 7px 6px;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.15);
+  font-family: var(--readable);
+  font-size: clamp(15px, 2vw, 19px);
+}
+.checkpoint .cp-stats td:first-child {
+  font-family: var(--pixel);
+  font-size: 9px;
+  color: var(--coin);
+  white-space: nowrap;
+  padding-right: 14px;
+}
+.checkpoint .cp-stats td:last-child { text-align: right; }
+
+/* Project / section modal */
+.modal-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: grid;
+  place-items: center;
+  animation: fade 0.18s ease-out;
+}
+.modal {
+  width: min(720px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border: 5px solid #000;
+  box-shadow: 8px 8px 0 #000;
+  padding: 24px;
+  animation: pop 0.18s ease-out;
+}
+.modal h2 {
+  font-family: var(--pixel);
+  font-size: clamp(13px, 2vw, 18px);
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+.modal h3 {
+  font-family: var(--pixel);
+  font-size: 12px;
+  margin: 16px 0 8px;
+}
+.modal p,
+.modal li {
+  font-family: var(--readable);
+  font-size: clamp(17px, 2.2vw, 22px);
+  line-height: 1.35;
+}
+.modal ul { padding-left: 1.2em; }
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.badge {
+  font-family: var(--pixel);
+  font-size: 8px;
+  background: var(--ink);
+  color: var(--coin);
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+.modal .links {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.modal a.btn {
+  font-family: var(--pixel);
+  font-size: 10px;
+  text-decoration: none;
+  color: #fff;
+  background: var(--pipe);
+  border: 3px solid #000;
+  box-shadow: 3px 3px 0 #000;
+  padding: 10px 12px;
+}
+.modal a.btn.ghost { background: var(--ink); }
+.modal .close {
+  float: right;
+  font-family: var(--pixel);
+  font-size: 12px;
+  background: var(--accent);
+  color: #fff;
+  border: 3px solid #000;
+  box-shadow: 3px 3px 0 #000;
+  cursor: pointer;
+  padding: 8px 10px;
+}
+.project-card { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.project-shot {
+  width: 100%;
+  height: 180px;
+  border: 3px solid #000;
+  image-rendering: pixelated;
+  object-fit: cover;
+  background: #222;
+}
+
+/* --------------------------- Scroll hint ----------------------- */
+.scroll-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  z-index: 60;
+  text-align: center;
+  font-size: 12px;
+  color: #fff;
+  text-shadow: 2px 2px 0 #000;
+  pointer-events: none;
+  animation: bob 1.2s ease-in-out infinite;
+}
+.scroll-arrow { font-size: 22px; margin-top: 8px; }
+
+/* --------------------- Plain resume escape hatch --------------- */
+.plain-resume {
+  position: relative;
+  z-index: 200;
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  padding: clamp(24px, 6vw, 80px);
+  font-family: var(--readable);
+}
+.plain-resume.show { display: block; }
+.plain-resume h1 {
+  font-family: var(--pixel);
+  font-size: clamp(16px, 4vw, 30px);
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.plain-resume h2 {
+  font-family: var(--pixel);
+  font-size: clamp(11px, 2.5vw, 16px);
+  margin: 28px 0 12px;
+  border-bottom: 3px solid var(--ink);
+  padding-bottom: 8px;
+}
+.plain-resume .tagline { font-size: clamp(18px, 3vw, 24px); margin-bottom: 8px; }
+.plain-resume p,
+.plain-resume li { font-size: clamp(17px, 2.4vw, 21px); line-height: 1.45; }
+.plain-resume ul { padding-left: 1.3em; margin: 8px 0; }
+.plain-resume a { color: #1565c0; }
+.plain-resume .pr-item { margin-bottom: 18px; }
+.plain-resume .pr-meta { font-family: var(--pixel); font-size: 10px; color: #777; }
+.plain-resume .pr-badges { margin: 6px 0; }
+.plain-resume .pr-badges span {
+  font-family: var(--pixel);
+  font-size: 9px;
+  background: var(--ink);
+  color: var(--coin);
+  padding: 4px 6px;
+  border-radius: 4px;
+  margin-right: 4px;
+  display: inline-block;
+  margin-bottom: 4px;
+}
+.plain-resume .back-to-game {
+  font-family: var(--pixel);
+  font-size: 11px;
+  background: var(--pipe);
+  color: #fff;
+  border: 3px solid #000;
+  box-shadow: 3px 3px 0 #000;
+  padding: 12px 14px;
+  cursor: pointer;
+  margin-top: 32px;
+}
+
+/* --------------------------- helpers --------------------------- */
+.hidden { display: none !important; }
+@keyframes pop { from { transform: scale(0.9); opacity: 0; } }
+@keyframes popC { from { transform: translateX(-50%) scale(0.9); opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes bob { 50% { transform: translateX(-50%) translateY(8px); } }
+
+/* --------------------------- Mobile --------------------------- */
+@media (max-width: 680px) {
+  /* shrink the HUD so all cells fit and never sit under the controls */
+  .hud {
+    gap: 9px;
+    font-size: 7px;
+    padding: 7px 8px;
+    justify-content: space-between;
+  }
+  .hud-cell { gap: 4px; }
+  .hud-label { font-size: 0.85em; }
+
+  /* move the action buttons to the bottom-right, stacked, out of the HUD */
+  .controls {
+    top: auto;
+    bottom: 58px;
+    right: 10px;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .ctl-btn {
+    font-size: 9px;
+    padding: 9px 10px;
+    box-shadow: 2px 2px 0 #000;
+  }
+
+  .progress { width: 78vw; bottom: 12px; }
+
+  /* keep the lower-left dialog from colliding with the bottom-right buttons */
+  .dialog { left: 10px; right: auto; bottom: 96px; width: min(94vw, 440px); }
+  .checkpoint { bottom: 96px; }
+  .scroll-hint { bottom: 100px; }
+}
